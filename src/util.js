@@ -55,7 +55,9 @@ async function downloadTo(url, dest, opts = {}) {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: { 'Cache-Control': 'no-cache' } })
+  // ?t= : contourne le cache de 5 min de raw.githubusercontent.com (sinon un mod publié il y a moins de 5 min n'est pas vu)
+  const u = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now()
+  const res = await fetch(u, { headers: { 'Cache-Control': 'no-cache' } })
   if (!res.ok) throw new Error('HTTP ' + res.status + ' pour ' + url)
   return res.json()
 }
