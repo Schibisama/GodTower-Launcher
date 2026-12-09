@@ -7,9 +7,10 @@ const { Readable } = require('stream')
 const { pipeline } = require('stream/promises')
 const { Transform } = require('stream')
 
-function sha1File(file) {
+function sha1File(file) { return hashFile(file, 'sha1') }
+function hashFile(file, algo) {
   return new Promise((resolve, reject) => {
-    const h = crypto.createHash('sha1')
+    const h = crypto.createHash(algo)
     const s = fs.createReadStream(file)
     s.on('error', reject)
     s.on('data', (d) => h.update(d))
@@ -23,7 +24,7 @@ async function exists(p) {
 
 // Télécharge url -> dest (via un fichier .part), vérifie taille + sha1, réessaie en cas d'échec.
 async function downloadTo(url, dest, opts = {}) {
-  const { sha1, onBytes, tries = 6 } = opts
+  const { sha1, sha256, onBytes, tries = 6 } = opts
   await fsp.mkdir(path.dirname(dest), { recursive: true })
   let lastErr
   for (let i = 0; i < tries; i++) {
@@ -41,6 +42,10 @@ async function downloadTo(url, dest, opts = {}) {
       if (sha1) {
         const got = await sha1File(part)
         if (got !== sha1) throw new Error('Empreinte incorrecte pour ' + path.basename(dest))
+      }
+      if (sha256) {
+        const got = await hashFile(part, 'sha256')
+        if (got !== sha256) throw new Error('Empreinte incorrecte pour ' + path.basename(dest))
       }
       await fsp.rename(part, dest)
       return
@@ -90,4 +95,4 @@ async function walk(dir) {
   return out
 }
 
-module.exports = { sha1File, exists, downloadTo, fetchJson, pool, walk }
+module.exports = { sha1File, hashFile, exists, downloadTo, fetchJson, pool, walk }

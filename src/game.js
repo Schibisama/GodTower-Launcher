@@ -137,7 +137,11 @@ async function ensureJava(runtimeDir, url, emit) {
   emit({ phase: 'java', text: 'Téléchargement de Java 21…' })
   const isTar = /\.tar\.gz(\?.*)?$/.test(url)
   const archive = path.join(runtimeDir, isTar ? 'java.tar.gz' : 'java.zip')
-  await downloadTo(url, archive)
+  // Adoptium publie l'empreinte sha256 à côté de chaque archive : on refuse un Java dont l'empreinte ne correspond pas.
+  const empreinte = await (await fetch(url + '.sha256.txt')).text().catch(() => '')
+  const sha256 = (empreinte.match(/^([0-9a-f]{64})\b/m) || [])[1]
+  if (!sha256) throw new Error("Empreinte de Java introuvable : téléchargement refusé.")
+  await downloadTo(url, archive, { sha256 })
   emit({ phase: 'java', text: 'Installation de Java 21…' })
   if (isTar) {
     // macOS / Linux : archive .tar.gz (la commande "tar" existe sur tous les Mac).

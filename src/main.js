@@ -1,5 +1,5 @@
 'use strict'
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
@@ -13,8 +13,23 @@ const storeFile = path.join(root, 'launcher.json')
 let win = null
 let busy = false
 
-function load() { try { return JSON.parse(fs.readFileSync(storeFile, 'utf8')) } catch { return {} } }
-function save(d) { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(storeFile, JSON.stringify(d, null, 1)) }
+// Le fichier launcher.json contient le jeton de rafraîchissement Microsoft : il est chiffré par le trousseau du système
+// (safeStorage) quand c'est possible. Un ancien fichier en clair est encore lu, puis réécrit chiffré.
+const CHIFFRE = 'chiffre:'
+function chiffrable() { try { return app.isReady() && safeStorage.isEncryptionAvailable() } catch { return false } }
+function load() {
+  try {
+    const brut = fs.readFileSync(storeFile, 'utf8')
+    if (brut.startsWith(CHIFFRE)) return JSON.parse(safeStorage.decryptString(Buffer.from(brut.slice(CHIFFRE.length), 'base64')))
+    return JSON.parse(brut)
+  } catch { return {} }
+}
+function save(d) {
+  fs.mkdirSync(root, { recursive: true })
+  const texte = JSON.stringify(d, null, 1)
+  const contenu = chiffrable() ? CHIFFRE + safeStorage.encryptString(texte).toString('base64') : texte
+  fs.writeFileSync(storeFile, contenu, { mode: 0o600 })
+}
 function describe(e, depth = 0) {
   if (!e || depth > 3) return ''
   const parts = []
