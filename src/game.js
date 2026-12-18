@@ -138,8 +138,10 @@ async function ensureJava(runtimeDir, url, emit) {
   const isTar = /\.tar\.gz(\?.*)?$/.test(url)
   const archive = path.join(runtimeDir, isTar ? 'java.tar.gz' : 'java.zip')
   // Adoptium publie l'empreinte sha256 à côté de chaque archive : on refuse un Java dont l'empreinte ne correspond pas.
-  const empreinte = await (await fetch(url + '.sha256.txt')).text().catch(() => '')
-  const sha256 = (empreinte.match(/^([0-9a-f]{64})\b/m) || [])[1]
+  // empreinte figée dans config.json (pas celle du même serveur que l'archive) ; sinon, celle publiée à côté
+  const fige = (require('../config.json').javaSha256 || {})[url]
+  const empreinte = fige ? '' : await (await fetch(url + '.sha256.txt')).text().catch(() => '')
+  const sha256 = fige || (empreinte.match(/^([0-9a-f]{64})\b/m) || [])[1]
   if (!sha256) throw new Error("Empreinte de Java introuvable : téléchargement refusé.")
   await downloadTo(url, archive, { sha256 })
   emit({ phase: 'java', text: 'Installation de Java 21…' })
@@ -206,7 +208,7 @@ async function ensureGame({ root, mcVersion, neoVersion, javaUrl, emit, dispatch
   const seededId = 'neoforge-' + neoVersion
   const versionId = (await exists(folder.getVersionJson(seededId)))
     ? seededId
-    : await retry(() => installNeoForged('neoforge', neoVersion, folder, { java: consoleJava(javaPath), ...d }), emit, 'NeoForge')
+    : await retry(() => installNeoForged('neoforge', neoVersion, folder, { java: consoleJava(javaPath), ...d, mavenHost: undefined, client: undefined }), emit, 'NeoForge')
   const resolved = await Version.parse(folder, versionId)
   emit({ phase: 'libs', text: 'Téléchargement des bibliothèques…' })
   await ensureDependencies(resolved, d, emit, 4)

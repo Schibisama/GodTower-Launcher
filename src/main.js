@@ -20,12 +20,18 @@ function chiffrable() { try { return app.isReady() && safeStorage.isEncryptionAv
 function load() {
   try {
     const brut = fs.readFileSync(storeFile, 'utf8')
-    if (brut.startsWith(CHIFFRE)) return JSON.parse(safeStorage.decryptString(Buffer.from(brut.slice(CHIFFRE.length), 'base64')))
-    return JSON.parse(brut)
-  } catch { return {} }
+    let d
+    if (brut.startsWith(CHIFFRE)) d = JSON.parse(safeStorage.decryptString(Buffer.from(brut.slice(CHIFFRE.length), 'base64')))
+    else d = JSON.parse(brut)
+    if (!d.session && sessionMemoire) d.session = sessionMemoire
+    return d
+  } catch { return sessionMemoire ? { session: sessionMemoire } : {} }
 }
+// Sans chiffrement disponible (Linux sans trousseau) : la session (jetons Microsoft) reste en mémoire, jamais écrite en clair
+let sessionMemoire = null
 function save(d) {
   fs.mkdirSync(root, { recursive: true })
+  if (!chiffrable()) { sessionMemoire = d.session || null; d = { ...d }; delete d.session }
   const texte = JSON.stringify(d, null, 1)
   const contenu = chiffrable() ? CHIFFRE + safeStorage.encryptString(texte).toString('base64') : texte
   fs.writeFileSync(storeFile, contenu, { mode: 0o600 })
@@ -103,7 +109,13 @@ ipcMain.handle('login', async () => {
 })
 
 ipcMain.handle('logout', () => { const s = load(); delete s.session; save(s); return true })
-ipcMain.handle('settings', (_e, v) => { const s = load(); Object.assign(s, v); save(s); return true })
+ipcMain.handle('settings', (_e, v) => {           // seuls les réglages connus, vérifiés (la page ne peut rien écrire d'autre, ni la session)
+  if (!v || typeof v !== 'object') return false
+  const s = load()
+  if ('ramMb' in v) { const r = Math.round(Number(v.ramMb)); if (Number.isFinite(r)) s.ramMb = Math.min(32768, Math.max(1024, r)) }
+  if ('autoJoin' in v) s.autoJoin = v.autoJoin === true
+  save(s); return true
+})
 const userModsDir = path.join(root, 'mods-perso')
 function listUserMods() {
   try { return fs.readdirSync(userModsDir).filter((f) => f.toLowerCase().endsWith('.jar')).sort() } catch { return [] }
@@ -157,6 +169,9 @@ ipcMain.handle('play', async () => {
     const mcDir = path.join(root, 'minecraft')
     const r = await syncFiles(config.manifestUrl, mcDir, (p) => emit({ ...p, text: 'Mise à jour des fichiers…' }))
     const m = r.manifest
+    // le manifeste vient du réseau : versions et adresse vérifiées avant de servir dans des chemins, des URL et la ligne de commande
+    if (!/^\d+\.\d+(\.\d+)?$/.test(String(m.minecraft)) || !/^\d+(\.\d+){1,3}(-beta)?$/.test(String(m.neoforge))) throw new Error('Manifeste invalide (versions)')
+    if (m.server != null && m.server !== '' && !/^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/.test(String(m.server))) throw new Error('Manifeste invalide (serveur)')
     const nPerso = copyUserMods(mcDir)
     if (nPerso) logLine('mods perso copiés: ' + nPerso)
     const g = await game.ensureGame({

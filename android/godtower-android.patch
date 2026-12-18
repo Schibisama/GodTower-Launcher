@@ -248,7 +248,7 @@ index 0000000..ce739b3
 +          java-version: '21'
 +
 +      - name: Get JRE 8
-+        uses: dawidd6/action-download-artifact@v9
++        uses: dawidd6/action-download-artifact@07ab29fd4a977ae4d2b275087cf67563dfdf0295 # v9
 +        with:
 +          workflow: build.yml
 +          path: app_pojavlauncher/src/main/assets/components/jre
