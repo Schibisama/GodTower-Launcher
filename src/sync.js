@@ -1,6 +1,6 @@
 'use strict'
 // Synchronise le dossier de jeu avec le manifest publié sur GitHub.
-// manifest.json: { version, minecraft, neoforge, files:[{path,sha1,size,url?}], optional:[...] }
+// manifest.json: { version, minecraft, neoforge, files:[{path,sha1,size,url?}], ordinateur:[...] }
 // Les fichiers sous "managed" (mods/, kubejs/, config/...) sont gérés : tout ce qui n'est pas dans le
 // manifest est supprimé, sauf les dossiers "keep" (saves, screenshots, options.txt, etc.).
 const path = require('path')
@@ -32,7 +32,8 @@ async function syncFiles(manifestUrl, gameDir, onProgress) {
   const manifest = await fetchJson(manifestUrl)
   const base = manifestUrl.replace(/manifest\.json(\?.*)?$/, '')
   const managed = manifest.managed || ['mods', 'kubejs', 'shaderpacks', 'resourcepacks']
-  const files = manifest.files || []
+  // « ordinateur » : fichiers réservés à ce lanceur (Iris, Sodium) ; l'application Android lit le même manifest et ignore cette liste.
+  const files = [...(manifest.files || []), ...(Array.isArray(manifest.ordinateur) ? manifest.ordinateur : [])]
   const wanted = new Map(files.map((f) => [path.resolve(gameDir, f.path), f]))
 
   // 1) Supprimer ce qui est géré mais plus listé.
