@@ -10,6 +10,7 @@ const game = require('./game')
 const jeu = require('./jeu')
 const { etatServeur } = require('./etat')
 const { fetchJson } = require('./util')
+const maj = require('./maj')
 
 const root = path.join(app.getPath('appData'), config.launcherName)
 const storeFile = path.join(root, 'launcher.json')
@@ -113,7 +114,31 @@ ipcMain.handle('info', async () => {
   }
 })
 
+// Mise à jour du lanceur : une seule recherche par ouverture, demandée par la page dès qu'elle est prête
+let recherche = null
+function majLanceur() {
+  if (recherche) return recherche
+  if (!app.isPackaged || !['win32', 'darwin'].includes(process.platform)) return (recherche = Promise.resolve('rien'))
+  const { autoUpdater, CancellationToken } = require('electron-updater')
+  return (recherche = maj.chercher({
+    updater: autoUpdater, jeton: new CancellationToken(), version: app.getVersion(), plateforme: process.platform,
+    arm: process.arch === 'arm64' || app.runningUnderARM64Translation === true, root, telechargements: app.getPath('downloads'),
+    emit, log: logLine, occupe: async () => busy || jeu.ouvert(root),
+    prevenir: async (v, f) => {
+      const x = await shell.openPath(f)
+      if (x) throw new Error(x)
+      if (!win) return false
+      const r = await dialog.showMessageBox(win, { type: 'info', noLink: true, buttons: ['Fermer le lanceur', 'Plus tard'], defaultId: 0, cancelId: 1,
+        message: 'Une nouvelle version du lanceur est prête', detail: 'Ferme le lanceur. Dans la fenêtre qui vient de s’ouvrir, fais glisser GodTower sur Applications et choisis « Remplacer ». Puis rouvre GodTower.' })
+      if (r.response !== 0) return false
+      app.quit(); return true
+    },
+  }))
+}
+ipcMain.handle('maj', () => majLanceur())
+
 ipcMain.handle('login', async () => {
+  if (await majLanceur() === 'ferme') return null
   const code = await microsoftLogin()
   const sess = await auth.loginWithCode(code)
   const s = load(); s.session = sess; save(s)
@@ -214,6 +239,7 @@ function attendreFin() {
 }
 
 ipcMain.handle('play', async () => {
+  if (await majLanceur() === 'ferme') return false // le joueur a été plus rapide que la recherche : on finit d'abord
   if (busy) return false
   busy = true
   let etape = 'maj'

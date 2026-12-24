@@ -57,6 +57,7 @@ window.api.info().then((i) => {
   $('versionLanceur').textContent = 'Lanceur ' + i.version
   if (i.jeuOuvert) { S.e = 'ouvert'; etape('Le jeu est déjà ouvert', '', 1); musique.finir() } else if (i.plantage) { S.e = 'erreur'; S.err = i.plantage }
   musique.regler(S.mus, S.coupe); afficher(); visage(); serveur(); setInterval(serveur, 30000)
+  window.api.maj().catch(() => {})
 })
 
 $('reduire').onclick = () => window.api.winControl('min')
@@ -77,7 +78,7 @@ $('jouer').onclick = async () => {
   try {
     if (!S.user) {
       S.err = null; afficher()
-      try { S.user = await window.api.login(); S.e = 'pret'; visage() } catch (e) {
+      try { S.user = await window.api.login(); if (S.user) { S.e = 'pret'; visage() } } catch (e) {
         const m = String(e.message || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '')
         S.err = { titre: 'Connexion impossible', phrase: /annulée/.test(m) ? 'La fenêtre de connexion a été fermée.' : 'Le compte n’a pas pu être vérifié.', detail: /annulée/.test(m) ? '' : m, petit: '' }
       }
@@ -93,6 +94,8 @@ window.api.onEvent((d) => {
   if (d.phase === 'error') return erreur(d.erreur)
   if (d.phase === 'ferme') { S.e = 'pret'; S.err = null; musique.reprendre(); return afficher() }     // le jeu s'est ferme normalement
   if (d.phase === 'ouvert') { S.e = 'ouvert'; etape('Le jeu est déjà ouvert', '', 1); musique.finir(); return afficher() }
+  if (d.phase === 'lanceur') { S.e = 'occupe'; S.menu = false; etape('Mise à jour du lanceur…', Math.floor(d.part * 100) + ' %', d.part); return afficher() }
+  if (d.phase === 'lanceur-fin') { if (occupe) etape('Préparation', '', null); else S.e = 'pret'; return afficher() }   // rien d'installé : on continue
   if (d.phase === 'running') { S.e = 'lance'; etape('Le jeu est lancé', 'Bon jeu !', 1); musique.finir(); return afficher() }
   if (d.phase === 'retry') { $('compte').textContent = 'connexion lente'; return }
   if (d.phase === 'files') { if (d.total) etape('Mise à jour', mo(d.done) + ' sur ' + mo(d.total) + ' Mo', d.done / d.total); return }

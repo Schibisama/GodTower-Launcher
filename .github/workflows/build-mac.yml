@@ -1,6 +1,7 @@
 name: Build GodTower (Mac)
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     tags: ['v*']
 permissions:
@@ -25,3 +26,5 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.zip
+            dist/latest*.yml
+            dist/*.blockmap

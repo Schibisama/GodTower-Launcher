@@ -1,0 +1,82 @@
+# Publie une version du lanceur dès que le numéro de version de package.json augmente :
+# construction Windows et Mac → release publique (avec latest.yml) → essai : l'ancienne version doit devenir la nouvelle toute seule.
+name: Publier le lanceur
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [package.json]
+permissions:
+  contents: read
+concurrency: publier
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      neuf: ${{ steps.v.outputs.neuf }}
+      version: ${{ steps.v.outputs.version }}
+      ancienne: ${{ steps.v.outputs.ancienne }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node essais/maj.js
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          A=$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name 2>/dev/null | grep -E '^v[0-9.]+$' | sed 's/^v//' || true)
+          echo "version=$V" >> $GITHUB_OUTPUT; echo "ancienne=$A" >> $GITHUB_OUTPUT
+          if [ "$V" = "$A" ]; then echo "version $V déjà publiée"; echo "neuf=non" >> $GITHUB_OUTPUT; exit 0; fi
+          if [ -n "$A" ] && [ "$(printf '%s\n%s\n' "$A" "$V" | sort -V | tail -1)" != "$V" ]; then echo "::error::$V est plus ancienne que $A"; exit 1; fi
+          echo "neuf=oui" >> $GITHUB_OUTPUT
+  windows:
+    needs: version
+    if: needs.version.outputs.neuf == 'oui'
+    uses: ./.github/workflows/build-windows.yml
+  mac:
+    needs: version
+    if: needs.version.outputs.neuf == 'oui'
+    uses: ./.github/workflows/build-mac.yml
+  publication:
+    needs: [version, windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: f, merge-multiple: true }
+      - name: Contrôler les fichiers et leurs empreintes
+        run: |
+          cd f; ls -l
+          for y in latest.yml latest-mac.yml; do
+            grep -qx "version: $V" $y || { echo "::error::$y : mauvaise version"; exit 1; }
+            grep -E '^  - url:|^    sha512:' $y | paste - - | while read -r _ _ u _ h; do
+              [ "$(openssl dgst -sha512 -binary "$u" | base64 -w0)" = "$h" ] || { echo "::error::empreinte de $u"; exit 1; }
+              echo "ok $u"
+            done
+          done
+          for x in GodTower-Setup.exe GodTower-arm64.dmg GodTower-x64.dmg; do test -s $x; done
+      - name: Publier (brouillon, puis public quand tout est envoyé)
+        run: |
+          gh release delete "v$V" --yes 2>/dev/null || true
+          gh release create "v$V" f/* --draft --target "$GITHUB_SHA" --title "GodTower $V" --notes "Lanceur GodTower $V. Windows : GodTower-Setup.exe. Mac : GodTower-arm64.dmg (puce Apple) ou GodTower-x64.dmg (Intel)."
+          gh release edit "v$V" --draft=false --latest
+      - name: Vérifier le lien public
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.yml" -o pub.yml && cmp pub.yml f/latest.yml && break; sleep 10
+          done
+          cmp pub.yml f/latest.yml
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/GodTower-Setup.exe" -o s.exe && cmp s.exe f/GodTower-Setup.exe
+  essai:
+    needs: [version, publication]
+    if: needs.version.outputs.ancienne != ''
+    uses: ./.github/workflows/essai-maj.yml
+    with:
+      ancienne: ${{ needs.version.outputs.ancienne }}
+      nouvelle: ${{ needs.version.outputs.version }}

@@ -1,0 +1,83 @@
+# Installe une ancienne version publiée, l'ouvre, et vérifie qu'elle devient la nouvelle toute seule.
+name: Essai de la mise a jour du lanceur
+on:
+  workflow_dispatch:
+    inputs:
+      ancienne: { required: true, type: string }
+      nouvelle: { required: true, type: string }
+  workflow_call:
+    inputs:
+      ancienne: { required: true, type: string }
+      nouvelle: { required: true, type: string }
+permissions:
+  contents: read
+env:
+  A: ${{ inputs.ancienne }}
+  N: ${{ inputs.nouvelle }}
+  DEPOT: https://github.com/${{ github.repository }}/releases/download
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Installer l'ancienne version
+        run: |
+          Invoke-WebRequest "$env:DEPOT/v$env:A/GodTower-Setup.exe" -OutFile vieux.exe
+          Start-Process .\vieux.exe -ArgumentList '/S','/currentuser' -Wait
+          $e = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter GodTower.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          "$($e.FullName) $($e.VersionInfo.ProductVersion)"
+          if (-not $e.VersionInfo.ProductVersion.StartsWith($env:A)) { throw "ancienne version mal installée" }
+          "EXE=$($e.FullName)" >> $env:GITHUB_ENV
+          # données d'un joueur : réglages, mod perso, fichier du jeu
+          $r = "$env:APPDATA\GodTower"; New-Item -Force -ItemType Directory "$r\mods-perso","$r\minecraft\saves" | Out-Null
+          '{"ramMb":7168,"musique":15}' | Set-Content "$r\launcher.json"; 'mod' | Set-Content "$r\mods-perso\essai.jar"; 'monde' | Set-Content "$r\minecraft\saves\essai.txt"
+      - name: Sans internet, le lanceur s'ouvre et reste ouvert
+        run: |
+          $h = "$env:SystemRoot\System32\drivers\etc\hosts"; Copy-Item $h h.bak
+          Add-Content $h "`n127.0.0.1 github.com`n127.0.0.1 api.github.com"; ipconfig /flushdns | Out-Null
+          $p = Start-Process $env:EXE -PassThru; Start-Sleep 25
+          Get-Content "$env:APPDATA\GodTower\launcher.log"
+          if (-not (Get-Process GodTower -ErrorAction SilentlyContinue)) { throw "le lanceur s'est fermé" }
+          if (-not (Select-String -Quiet 'on continue' "$env:APPDATA\GodTower\launcher.log")) { throw "aucune recherche notée" }
+          Stop-Process -Name GodTower -Force; Copy-Item -Force h.bak $h; ipconfig /flushdns | Out-Null; Start-Sleep 3
+      - name: Ouvrir l'ancienne version, elle doit devenir la nouvelle et se rouvrir
+        run: |
+          Start-Process $env:EXE; $ok = $false
+          for ($i = 0; $i -lt 150; $i++) {
+            Start-Sleep 2
+            $v = (Get-Item $env:EXE -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            if ($v -and $v.StartsWith($env:N) -and (Get-Process GodTower -ErrorAction SilentlyContinue)) { $ok = $true; "nouvelle version $v ouverte après $(2*$i) s"; break }
+          }
+          Start-Sleep 12
+          Get-Content "$env:APPDATA\GodTower\launcher.log"
+          if (-not $ok) { throw "toujours en version $v" }
+          if (-not (Select-String -Quiet "lanceur à jour : $env:N" "$env:APPDATA\GodTower\launcher.log")) { throw "la nouvelle version ne s'est pas rouverte" }
+      - name: Rien n'est perdu, un seul lanceur installé, raccourci juste
+        run: |
+          $r = "$env:APPDATA\GodTower"
+          Get-Content "$r\mods-perso\essai.jar","$r\minecraft\saves\essai.txt" -ErrorAction Stop
+          if (-not (Test-Path "$r\launcher.json")) { throw "réglages perdus" }
+          $u = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'GodTower*')
+          $u | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" }; if ($u.Count -ne 1) { throw "$($u.Count) installations" }
+          $w = New-Object -ComObject WScript.Shell
+          foreach ($d in [Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs')) {
+            $l = "$d\GodTower.lnk"; if (-not (Test-Path $l)) { throw "raccourci absent : $l" }
+            $s = $w.CreateShortcut($l); "$l -> $($s.TargetPath) icone $($s.IconLocation)"; if ($s.TargetPath -ne $env:EXE) { throw "mauvais raccourci" }
+          }
+          if (Test-Path "$r\maj-lanceur.json") { throw "note non effacée" }
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Le Mac télécharge et ouvre le nouveau fichier
+        run: |
+          curl -fsSL "$DEPOT/v$A/GodTower-arm64.dmg" -o v.dmg; hdiutil attach -nobrowse -mountpoint /tmp/v v.dmg; cp -R /tmp/v/GodTower.app /Applications/; hdiutil detach /tmp/v
+          codesign -dv /Applications/GodTower.app 2>&1 | grep -E 'Signature|Authority|TeamIdentifier' || true
+          open -a /Applications/GodTower.app; L="$HOME/Library/Application Support/GodTower/launcher.log"
+          for i in $(seq 60); do sleep 3; [ -f "$HOME/Downloads/GodTower-$N.dmg" ] && hdiutil info | grep -q "GodTower-$N.dmg" && break; done
+          cat "$L"; ls -l ~/Downloads; hdiutil info | grep GodTower
+          pgrep -x GodTower

@@ -1,6 +1,7 @@
 name: Build GodTower (Windows)
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     tags: ['v*']
 permissions:
@@ -27,3 +28,5 @@ jobs:
           name: GodTower-Windows
           path: |
             dist/*.exe
+            dist/latest*.yml
+            dist/*.blockmap
