@@ -1,10 +1,11 @@
 # GodTower – version Mac
 
-## Générer l'application (une seule fois, ou à chaque mise à jour du launcher)
-1. Mets ce dossier dans un dépôt GitHub (ex. `Schibisama/GodTower-Launcher`) : les fichiers `src/`, `build/`, `config.json`, `package.json`, `.github/`.
-   (Le dossier `seed/` du launcher Windows est facultatif : sans lui, le Mac télécharge Minecraft/NeoForge en ligne au premier lancement.)
-2. Sur GitHub : onglet **Actions → Build GodTower (Mac) → Run workflow**.
-3. Au bout de quelques minutes, télécharge l'artefact **GodTower-Mac** : `.dmg` / `.zip` pour **arm64** (M1/M2/M3/M4) et **x64** (Mac Intel).
+## Publier une nouvelle version (Windows et Mac ensemble)
+Augmenter `version` dans `package.json` puis pousser sur `main` : l'action **Publier le lanceur** construit, vérifie et publie tout, puis essaie la mise à jour.
+Lien Mac : page des versions du dépôt, fichier `.dmg` **arm64** (M1 et suivants) ou **x64** (Mac Intel).
+
+## Mise à jour chez le joueur
+Le lanceur télécharge le nouveau `.dmg` dans Téléchargements et l'ouvre : il reste à glisser GodTower dans Applications (application non signée : macOS interdit de le faire à sa place).
 
 ## Première ouverture chez le joueur (app non signée)
 - Ouvrir le .dmg, glisser GodTower dans Applications.
