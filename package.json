@@ -1,6 +1,6 @@
 {
   "name": "godtower-launcher",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Launcher de La Tour des Dieux déchus (GodTower)",
   "main": "src/main.js",
   "author": "Schibi",

@@ -267,6 +267,8 @@ ipcMain.handle('play', async () => {
     emit({ phase: 'launch', text: 'Lancement du jeu…' })
     s = load() // la mise à jour a pu durer : réglages du moment
     const server = s.autoJoin === false ? '' : (m.server || config.serverAddress)
+    // l'accueil du jeu lit l'adresse ici : à jour même sans « rejoindre directement » (le serveur a changé d'adresse le 24/12)
+    if (m.server) try { fs.mkdirSync(path.join(mcDir, 'config'), { recursive: true }); fs.writeFileSync(path.join(mcDir, 'config', 'bestiaire_serveur.json'), JSON.stringify({ adresse: String(m.server) })) } catch {}
     // l'icône du Dock doit être un vrai fichier (les fichiers du lanceur sont dans une archive)
     const icone = path.join(root, 'icone.png')
     try { fs.writeFileSync(icone, fs.readFileSync(path.join(__dirname, '..', 'build', 'logo.png'))) } catch {}
