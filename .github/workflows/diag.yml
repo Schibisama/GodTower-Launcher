@@ -1,0 +1,10 @@
+name: diag etat
+on: { push: { branches: [diag-etat] } }
+permissions: { contents: read }
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: node diag.js
