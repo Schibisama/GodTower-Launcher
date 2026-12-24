@@ -7,6 +7,9 @@ const config = require('../config.json')
 const auth = require('./auth')
 const { syncFiles } = require('./sync')
 const game = require('./game')
+const jeu = require('./jeu')
+const { etatServeur } = require('./etat')
+const { fetchJson } = require('./util')
 
 const root = path.join(app.getPath('appData'), config.launcherName)
 const storeFile = path.join(root, 'launcher.json')
@@ -57,11 +60,14 @@ function emit(d) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 980, height: 600, resizable: false, frame: false, backgroundColor: '#0b1020',
+    width: 980, height: 600, resizable: false, frame: false, backgroundColor: '#07090b',
     icon: path.join(__dirname, '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'logo.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
   })
   win.setMenu(null)
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  win.on('closed', () => { win = null })
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'))
 }
 
@@ -89,9 +95,15 @@ function microsoftLogin() {
   })
 }
 
-ipcMain.handle('info', () => {
+ipcMain.handle('info', async () => {
   const s = load()
+  const jeuOuvert = busy ? false : await jeu.ouvert(root)
+  if (jeuOuvert) attendreFin()
+  const r = jeuOuvert || busy ? null : jeu.plantage(root, mcDirOf())
+  if (r) logLine('Plantage de la partie précédente : ' + r)
   return {
+    jeuOuvert, plantage: r && erreurPlantage(r),
+    musique: Number.isInteger(s.musique) ? s.musique : 60, coupee: s.coupee === true,
     name: config.launcherName,
     user: s.session ? { name: s.session.name, uuid: s.session.uuid } : null,
     ramMb: s.ramMb || config.defaultRamMb,
@@ -113,6 +125,8 @@ ipcMain.handle('settings', (_e, v) => {           // seuls les réglages connus,
   if (!v || typeof v !== 'object') return false
   const s = load()
   if ('ramMb' in v) { const r = Math.round(Number(v.ramMb)); if (Number.isFinite(r)) s.ramMb = Math.min(32768, Math.max(1024, r)) }
+  if ('musique' in v) { const m = Math.round(Number(v.musique)); if (Number.isFinite(m)) s.musique = Math.min(100, Math.max(0, m)) }
+  if ('coupee' in v) s.coupee = v.coupee === true
   if ('autoJoin' in v) s.autoJoin = v.autoJoin === true
   save(s); return true
 })
@@ -145,10 +159,11 @@ ipcMain.handle('mods-add', async () => {
   }
   return listUserMods()
 })
-ipcMain.handle('mods-remove', (_e, name) => {
+ipcMain.handle('mods-remove', async (_e, name) => {
   const f = path.join(userModsDir, path.basename(String(name)))
   try { fs.rmSync(f, { force: true }) } catch {}
-  try { fs.rmSync(path.join(mcDirOf(), 'mods', path.basename(f)), { force: true }) } catch {}
+  // jeu ouvert : on ne touche pas à ses fichiers, la prochaine mise à jour retirera la copie
+  if (!busy && !(await jeu.ouvert(root))) { try { fs.rmSync(path.join(mcDirOf(), 'mods', path.basename(f)), { force: true }) } catch {} }
   return listUserMods()
 })
 ipcMain.handle('mods-folder', () => { fs.mkdirSync(userModsDir, { recursive: true }); return shell.openPath(userModsDir) })
@@ -156,45 +171,117 @@ function mcDirOf() { return path.join(root, 'minecraft') }
 ipcMain.handle('open-folder', () => shell.openPath(path.join(root, 'minecraft')))
 ipcMain.on('win', (_e, a) => { if (!win) return; a === 'min' ? win.minimize() : a === 'close' ? win.close() : 0 })
 
+// Serveur : adresse du manifeste, demandée une fois par ouverture ; sinon la dernière connue
+const ADRESSE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/
+let adresse = null
+ipcMain.handle('serveur', async () => {
+  if (!adresse) {
+    try { const m = await fetchJson(config.manifestUrl); if (ADRESSE.test(String(m.server || ''))) { adresse = String(m.server); const s = load(); if (s.serveur !== adresse) { s.serveur = adresse; save(s) } } } catch {}
+  }
+  const a = adresse || load().serveur || config.serverAddress
+  return ADRESSE.test(String(a || '')) ? etatServeur(String(a)) : { enLigne: false }
+})
+
+// Skin du joueur connecté, lu chez Mojang : adresse, taille et en-tête vérifiés avant d'aller à la page
+ipcMain.handle('skin', async () => {
+  const s = load().session
+  if (!s || !/^[0-9a-f]{32}$/i.test(String(s.uuid).replace(/-/g, ''))) return null
+  try {
+    const o = { signal: AbortSignal.timeout(8000) }
+    const p = await (await fetch('https://sessionserver.mojang.com/session/minecraft/profile/' + s.uuid.replace(/-/g, ''), o)).json()
+    const t = JSON.parse(Buffer.from(p.properties.find((x) => x.name === 'textures').value, 'base64').toString('utf8'))
+    const u = new URL(t.textures.SKIN.url)
+    if (u.hostname !== 'textures.minecraft.net') return null
+    u.protocol = 'https:'
+    const b = Buffer.from(await (await fetch(u, { ...o, redirect: 'error' })).arrayBuffer())
+    if (b.length < 33 || b.length > 100000 || b.toString('latin1', 1, 4) !== 'PNG' || b.readUInt32BE(16) !== 64 || ![32, 64].includes(b.readUInt32BE(20))) return null
+    return 'data:image/png;base64,' + b.toString('base64')
+  } catch { return null }
+})
+
+const journal = () => path.join(root, 'launcher.log')
+const erreurPlantage = (r) => ({ titre: 'Le jeu s’est arrêté', phrase: 'Il s’est fermé à cause d’une erreur.', petit: 'Le jeu s’est arrêté', detail: 'Rapport : ' + r })
+// Le jeu tournait déjà quand le lanceur s'est ouvert : on attend sa fin, sans toucher à ses fichiers
+let guet = null
+function attendreFin() {
+  if (guet) return
+  guet = setInterval(async () => {
+    if (await jeu.ouvert(root)) return
+    clearInterval(guet); guet = null
+    const r = jeu.plantage(root, mcDirOf())
+    if (r) emit({ phase: 'error', erreur: erreurPlantage(r) }); else emit({ phase: 'ferme' })
+  }, 3000)
+}
+
 ipcMain.handle('play', async () => {
   if (busy) return false
   busy = true
+  let etape = 'maj'
   try {
+    if (await jeu.ouvert(root)) { busy = false; emit({ phase: 'ouvert' }); attendreFin(); return false }
     let s = load()
     if (!s.session) throw new Error('Connecte-toi d\'abord.')
     emit({ phase: 'auth', text: 'Connexion au compte…' })
-    s.session = await auth.refresh(s.session); save(s)
+    s.session = await auth.refresh(s.session); save({ ...load(), session: s.session })
 
     emit({ phase: 'manifest', text: 'Recherche de mises à jour…' })
-    const mcDir = path.join(root, 'minecraft')
-    const r = await syncFiles(config.manifestUrl, mcDir, (p) => emit({ ...p, text: 'Mise à jour des fichiers…' }))
+    const mcDir = mcDirOf()
+    let annonce = false
+    const r = await syncFiles(config.manifestUrl, mcDir, (p) => { emit(annonce ? p : { ...p, text: 'Mise à jour des fichiers…' }); annonce = true })
     const m = r.manifest
     // le manifeste vient du réseau : versions et adresse vérifiées avant de servir dans des chemins, des URL et la ligne de commande
     if (!/^\d+\.\d+(\.\d+)?$/.test(String(m.minecraft)) || !/^\d+(\.\d+){1,3}(-beta)?$/.test(String(m.neoforge))) throw new Error('Manifeste invalide (versions)')
-    if (m.server != null && m.server !== '' && !/^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/.test(String(m.server))) throw new Error('Manifeste invalide (serveur)')
+    if (m.server != null && m.server !== '' && !ADRESSE.test(String(m.server))) throw new Error('Manifeste invalide (serveur)')
     const nPerso = copyUserMods(mcDir)
     if (nPerso) logLine('mods perso copiés: ' + nPerso)
     const g = await game.ensureGame({
       root, mcVersion: m.minecraft, neoVersion: m.neoforge, javaUrl: game.javaUrlFor(config), emit,
     })
+    etape = 'jeu'
     emit({ phase: 'launch', text: 'Lancement du jeu…' })
+    s = load() // la mise à jour a pu durer : réglages du moment
     const server = s.autoJoin === false ? '' : (m.server || config.serverAddress)
-    await game.start({
-      ...g, session: s.session, ramMb: s.ramMb || config.defaultRamMb, server,
-      onLog: (t) => emit({ phase: 'log', text: t }),
-      onExit: (code) => { busy = false; emit({ phase: 'exit', code }); if (win) win.show() },
+    // l'icône du Dock doit être un vrai fichier (les fichiers du lanceur sont dans une archive)
+    const icone = path.join(root, 'icone.png')
+    try { fs.writeFileSync(icone, fs.readFileSync(path.join(__dirname, '..', 'build', 'logo.png'))) } catch {}
+    const { signal, sortie } = jeu.preparer(root)
+    const debut = Date.now()
+    let fini = null
+    const proc = await game.start({
+      ...g, session: s.session, ramMb: s.ramMb || config.defaultRamMb, server, signal, sortie, icone, onExit: (code) => { fini = { code } },
     })
+    fs.closeSync(sortie)
+    jeu.noter(root, proc.pid, debut); jeu.remettre()
+    // le lanceur reste là tant que la fenêtre du jeu n'est pas affichée
+    while (!fini && !jeu.pret(root)) await new Promise((ok) => setTimeout(ok, 250))
+    if (fini) {
+      jeu.oublier(root); busy = false
+      const rap = jeu.rapport(mcDir, debut)
+      logLine('Le jeu s\'est fermé avant son premier écran (code ' + fini.code + ')' + (rap ? ' : ' + rap : ''))
+      if (fini.code || rap) emit({ phase: 'error', erreur: { titre: 'Le jeu ne s’est pas lancé', phrase: 'Il s’est fermé avant de s’afficher.', petit: 'Le jeu s’est fermé', detail: 'Le jeu s\'est fermé (code ' + fini.code + ').  (détails : ' + (rap || path.join(root, 'jeu-sortie.log')) + ')' } })
+      else emit({ phase: 'ferme' })
+      return false
+    }
     emit({ phase: 'running', text: 'Le jeu est lancé. Bon jeu !' })
-    setTimeout(() => win && !win.isDestroyed() && win.minimize(), 4000)
+    setTimeout(() => app.quit(), 1600) // le temps que la musique s'éteigne ; le jeu continue sans le lanceur
     return true
   } catch (e) {
     busy = false
     const msg = describe(e) || String(e)
     logLine('ERREUR: ' + msg + '\n' + (e && e.stack || ''))
-    emit({ phase: 'error', text: msg.slice(0, 400) + '  (détails : ' + path.join(root, 'launcher.log') + ')' })
+    emit({ phase: 'error', erreur: {
+      ...(etape === 'jeu' ? { titre: 'Le jeu ne s’est pas lancé', phrase: 'Relance, ou redémarre ton ordinateur.', petit: 'Le jeu ne s’est pas lancé' }
+        : { titre: 'Mise à jour impossible', phrase: 'Vérifie ta connexion internet, puis relance.', petit: 'Le jeu n’est pas à jour' }),
+      detail: msg.slice(0, 400) + '  (détails : ' + journal() + ')' } })
     return false
   }
 })
 
-app.whenReady().then(createWindow)
+// Une seule fenêtre de lanceur à la fois : la deuxième ouverture montre la première
+if (process.platform === 'win32') app.setAppUserModelId('fr.godtower.launcher')
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
+  app.whenReady().then(createWindow)
+}
 app.on('window-all-closed', () => app.quit())

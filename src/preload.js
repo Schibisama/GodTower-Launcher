@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('api', {
+  serveur: () => ipcRenderer.invoke('serveur'),
+  skin: () => ipcRenderer.invoke('skin'),
   info: () => ipcRenderer.invoke('info'),
   login: () => ipcRenderer.invoke('login'),
   logout: () => ipcRenderer.invoke('logout'),

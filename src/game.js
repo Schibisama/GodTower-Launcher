@@ -216,7 +216,7 @@ async function ensureGame({ root, mcVersion, neoVersion, javaUrl, emit, dispatch
   return { mcDir, javaPath, versionId }
 }
 
-async function start({ mcDir, javaPath, versionId, session, ramMb, server, onLog, onExit }) {
+async function start({ mcDir, javaPath, versionId, session, ramMb, server, signal, sortie, icone, onExit }) {
   const proc = await launch({
     gamePath: mcDir,
     resourcePath: mcDir,
@@ -227,14 +227,18 @@ async function start({ mcDir, javaPath, versionId, session, ramMb, server, onLog
     userType: 'msa',
     launcherName: 'GodTower',
     launcherBrand: 'GodTower',
+    gameName: 'GodTower', gameIcon: icone, // Dock du Mac (-Xdock:name et -Xdock:icon)
     minMemory: Math.min(2048, ramMb),
     maxMemory: ramMb,
-    extraJVMArgs: ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-XX:+UnlockExperimentalVMOptions', '-XX:+DisableExplicitGC'],
+    extraJVMArgs: ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-XX:+UnlockExperimentalVMOptions', '-XX:+DisableExplicitGC', '-Dgodtower.signal=' + signal],
+    // Le jeu vit sans le lanceur : processus détaché, sortie dans un fichier (avec des tuyaux il la perdrait à la fermeture du lanceur)
+    extraExecOption: { detached: true, stdio: ['ignore', sortie, sortie] },
     ...(server ? { server: { ip: server.split(':')[0], port: server.includes(':') ? Number(server.split(':')[1]) : 25565 } } : {}),
   })
-  proc.stdout && proc.stdout.on('data', (d) => onLog && onLog(String(d)))
-  proc.stderr && proc.stderr.on('data', (d) => onLog && onLog(String(d)))
-  proc.on('exit', (code) => onExit && onExit(code))
+  await new Promise((ok, non) => { proc.once('spawn', ok); proc.once('error', non) })
+  proc.on('error', () => {})
+  proc.on('exit', (code, sig) => onExit && onExit(code == null ? sig || -1 : code))
+  proc.unref()
   return proc
 }
 
