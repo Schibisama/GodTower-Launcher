@@ -111,8 +111,12 @@ function useMirrorFirst(d) {
 
 // Bibliothèques : indispensables. Textures et sons : si quelques fichiers restent introuvables (connexion bloquée),
 // on lance quand même le jeu (au pire, quelques sons manquent) au lieu de tout bloquer.
+// Le miroir ne sert que des fichiers dont l'empreinte est connue : une bibliothèque sans empreinte vient seulement de la source officielle.
 async function ensureDependencies(resolved, d, emit, tries) {
-  await retry(() => installLibraries(resolved, d), emit, 'Bibliothèques', 7, useMirrorFirst(d))
+  const connue = (l) => /^[0-9a-f]{40}$/i.test((l.download && l.download.sha1) || '')
+  const sures = resolved.libraries.filter(connue), autres = resolved.libraries.filter((l) => !connue(l))
+  await retry(() => installLibraries({ ...resolved, libraries: sures }, d), emit, 'Bibliothèques', 7, useMirrorFirst(d))
+  if (autres.length) await retry(() => installLibraries({ ...resolved, libraries: autres }, { ...d, mavenHost: undefined }), emit, 'Bibliothèques')
   try {
     await retry(() => installAssets(resolved, d), emit, 'Textures et sons', tries, useMirrorFirst(d))
   } catch (e) {
