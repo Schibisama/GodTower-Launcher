@@ -1,7 +1,7 @@
 // Musique du lanceur : une boucle parfaite sur tout le fichier (Web Audio : aucun trou au raccord).
 // Pour la changer : remplacer sons/mus_lanceur.ogg par une autre boucle.
 class Musique {
-  constructor() { this.volume = 60; this.coupee = false; this.finie = false; this.vu = null }
+  constructor() { this.volume = 20; this.coupee = false; this.finie = false; this.vu = null }
   regler(volume, coupee) { this.volume = volume; this.coupee = coupee; this.accorder() }
   finir() { this.finie = true; this.accorder() }      // le jeu est la : elle s'eteint en 1 s
   reprendre() { this.finie = false; this.accorder() }

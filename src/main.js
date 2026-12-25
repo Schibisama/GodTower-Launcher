@@ -104,7 +104,7 @@ ipcMain.handle('info', async () => {
   if (r) logLine('Plantage de la partie précédente : ' + r)
   return {
     jeuOuvert, plantage: r && erreurPlantage(r),
-    musique: Number.isInteger(s.musique) ? s.musique : 60, coupee: s.coupee === true,
+    musique: Number.isInteger(s.musique) ? s.musique : 20, coupee: s.coupee === true,
     name: config.launcherName,
     user: s.session ? { name: s.session.name, uuid: s.session.uuid } : null,
     ramMb: s.ramMb || config.defaultRamMb,

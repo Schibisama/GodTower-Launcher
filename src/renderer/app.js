@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id)
 const salle = new Salle($('toile')), musique = new Musique()
 // e : pret | occupe | lance | anon | erreur | ouvert (le jeu tourne deja)
-const S = { e: 'pret', user: null, serveur: null, totalGo: 0, max: 16, ram: 6, mus: 60, coupe: false, auto: true, err: null, menu: false, mods: false }
+const S = { e: 'pret', user: null, serveur: null, totalGo: 0, max: 16, ram: 6, mus: 20, coupe: false, auto: true, err: null, menu: false, mods: false }
 
 function afficher() {
   const anon = !S.user, e = S.e, libre = e === 'pret' || e === 'erreur'
