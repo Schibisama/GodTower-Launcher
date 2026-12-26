@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id)
 const salle = new Salle($('toile')), musique = new Musique()
 // e : pret | occupe | lance | anon | erreur | ouvert (le jeu tourne deja)
-const S = { e: 'pret', user: null, serveur: null, totalGo: 0, max: 16, ram: 6, mus: 20, coupe: false, auto: true, err: null, menu: false, mods: false }
+const S = { e: 'pret', user: null, serveur: null, totalGo: 0, max: 16, ram: 6, mus: 20, coupe: false, auto: true, err: null, menu: false }
 
 function afficher() {
   const anon = !S.user, e = S.e, libre = e === 'pret' || e === 'erreur'
@@ -16,8 +16,7 @@ function afficher() {
   $('etat').className = !s ? 'attente' : s.enLigne ? '' : 'absent'
   $('petitT').textContent = anon ? 'Avec ton compte Microsoft' : e === 'erreur' ? S.err.petit
     : !s ? 'Recherche du serveur…' : !s.enLigne ? 'Serveur hors ligne' : 'Serveur en ligne' + (s.joueurs == null ? '' : ', ' + (s.joueurs === 0 ? 'personne' : s.joueurs + (s.joueurs > 1 ? ' joueurs' : ' joueur')))
-  $('panneau').hidden = !S.menu; $('vueReglages').hidden = S.mods; $('vueMods').hidden = !S.mods
-  $('titrePanneau').textContent = S.mods ? 'Mes mods' : 'Réglages'
+  $('panneau').hidden = !S.menu
   const r = S.ram
   $('ram').max = S.max; $('ram').value = r; $('ram').style.setProperty('--p', (r - 2) / Math.max(1, S.max - 2) * 100 + '%'); $('ramV').textContent = r
   $('ramT').style.color = r < 6 || r > 12 ? '#f0b27a' : '#b6bec8'
@@ -66,11 +65,11 @@ $('couper').onclick = () => { S.coupe = !S.coupe; window.api.setSettings({ coupe
 $('mus').oninput = (v) => { S.mus = +v.target.value; S.coupe = false; window.api.setSettings({ musique: S.mus, coupee: false }); musique.regler(S.mus, false); afficher() }
 $('ram').oninput = (v) => { S.ram = +v.target.value; window.api.setSettings({ ramMb: S.ram * 1024 }); afficher() }
 $('auto').onclick = () => { S.auto = !S.auto; window.api.setSettings({ autoJoin: S.auto }); afficher() }
-$('reglages').onclick = () => { S.menu = !S.menu; S.mods = false; afficher() }
+$('reglages').onclick = () => { S.menu = !S.menu; afficher() }
 $('fermer').onclick = () => { S.menu = false; afficher() }
 $('dossier').onclick = () => window.api.openFolder()
 $('sortir').onclick = async () => { await window.api.logout(); S.user = null; S.e = 'pret'; S.err = null; afficher() }
-addEventListener('keydown', (k) => { if (k.key === 'Escape' && S.menu) { if (S.mods) S.mods = false; else S.menu = false; afficher() } })
+addEventListener('keydown', (k) => { if (k.key === 'Escape' && S.menu) { S.menu = false; afficher() } })
 let occupe = false
 $('jouer').onclick = async () => {
   if (occupe) return
@@ -102,18 +101,14 @@ window.api.onEvent((d) => {
   if (ETAPES[d.phase]) etape(...ETAPES[d.phase].concat(['']).slice(0, 2), null)
 })
 
-function mods(l) {
-  $('modsN').textContent = l.length; const u = $('liste'); u.textContent = ''
-  if (!l.length) { const v = document.createElement('span'); v.textContent = 'Aucun mod ajouté.'; v.style.cssText = 'font-size:16px;color:#9aa3ad'; u.append(v) }
-  for (const n of l) {
-    const li = document.createElement('div'); li.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:36px;padding:0 6px 0 12px;background:#0f1319;border:1px solid #39424d'
-    const s = document.createElement('span'); s.textContent = n; s.title = n; s.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px'
-    const b = document.createElement('button'); b.className = 'ca'; b.textContent = 'Retirer'; b.setAttribute('aria-label', 'Retirer ' + n); b.style.cssText = 'padding:6px;border:0;background:none;color:#f0b27a;font-size:16px;font-weight:600'
-    b.onclick = async () => mods(await window.api.modsRemove(n)); li.append(s, b); u.append(li)
-  }
+// Bouton « Rechercher des mises à jour » : la réponse s'écrit à sa place, puis le texte revient
+const MAJ = 'Rechercher des mises à jour', REPONSES = { 'a-jour': 'Le lanceur est à jour', occupe: 'Ferme d’abord le jeu', echec: 'Impossible pour l’instant, réessaie', mac: 'Nouvelle version téléchargée', ferme: 'Installation…' }
+let majOccupe = false, majFin
+$('majBouton').onclick = async () => {
+  if (majOccupe) return
+  majOccupe = true; clearTimeout(majFin); $('majT').textContent = 'Recherche…'; $('majI').classList.add('tourne')
+  const r = await window.api.majChercher().catch(() => 'echec')
+  majOccupe = false; $('majI').classList.remove('tourne'); $('majT').textContent = REPONSES[r] || REPONSES.echec
+  if (r === 'echec') dire('La mise à jour n’a pas marché. Vérifie ta connexion.')
+  majFin = setTimeout(() => { $('majT').textContent = MAJ }, 5000)
 }
-window.api.modsList().then(mods)
-$('mods').onclick = () => { S.mods = true; afficher() }
-$('modsRetour').onclick = () => { S.mods = false; afficher() }
-$('modsAjouter').onclick = async () => mods(await window.api.modsAdd())
-$('modsDossier').onclick = () => window.api.modsFolder()

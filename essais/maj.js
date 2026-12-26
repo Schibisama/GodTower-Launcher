@@ -28,6 +28,11 @@ const dit = (n, bon, plus = '') => { console.log((bon ? '  ok   ' : '  FAUX ') +
   m = monde({ charge: async () => { throw new Error('sha512 checksum mismatch') } }); dit('empreinte fausse : pas installé', await chercher(m.o) === 'rien' && !m.u.installe && m.ev.at(-1) === 'lanceur-fin')
   m = monde({ occupe: async () => true }); dit('jeu ouvert : rien', await chercher(m.o) === 'rien' && !m.ev.length)
   let n = 0; m = monde({ occupe: async () => ++n > 2 }); dit('jeu lancé pendant le téléchargement : pas installé', await chercher(m.o) === 'rien' && !m.u.installe && m.ev.at(-1) === 'lanceur-fin')
+  dit('raison dite : jeu ouvert', m.o.raison === 'occupe')
+  m = monde({ v: '1.2.0' }); await chercher(m.o); dit('raison dite : à jour', m.o.raison === 'a-jour')
+  m = monde({ verif: async () => { throw new Error('net') } }); m.o.force = true; await chercher(m.o); dit('raison dite : échec', m.o.raison === 'echec')
+  { const p = root + '-b'; fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, 'maj-lanceur.json'), JSON.stringify({ version: '1.2.1', quand: Date.now() }))
+    m = monde({ root: p }); m.o.force = true; m.ev.length = 0; chercher(m.o); await attendre(100); dit('demandée par le joueur : retentée le même jour', m.u.installe === 1) }
   dit('installation qui ne démarre pas : on continue', fini === true, 'après 15 s')
   console.log(faux ? faux + ' FAUX' : 'tout est bon'); process.exit(faux ? 1 : 0)
 })()

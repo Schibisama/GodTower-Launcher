@@ -114,13 +114,14 @@ ipcMain.handle('info', async () => {
   }
 })
 
-// Mise à jour du lanceur : une seule recherche par ouverture, demandée par la page dès qu'elle est prête
-let recherche = null
-function majLanceur() {
-  if (recherche) return recherche
+// Mise à jour du lanceur : une recherche à l'ouverture, puis toutes les 20 min (neuf), et par le bouton des réglages (neuf + force)
+let recherche = null, cherche = false, raisonMaj = 'a-jour'
+function majLanceur(neuf = false, force = false) {
+  if (recherche && (cherche || !neuf)) return recherche
   if (!app.isPackaged || !['win32', 'darwin'].includes(process.platform)) return (recherche = Promise.resolve('rien'))
   const { autoUpdater, CancellationToken } = require('electron-updater')
-  return (recherche = maj.chercher({
+  const o = {
+    force,
     updater: autoUpdater, jeton: new CancellationToken(), version: app.getVersion(), plateforme: process.platform,
     arm: process.arch === 'arm64' || app.runningUnderARM64Translation === true, root, telechargements: app.getPath('downloads'),
     emit, log: logLine, occupe: async () => busy || jeu.ouvert(root),
@@ -133,9 +134,13 @@ function majLanceur() {
       if (r.response !== 0) return false
       app.quit(); return true
     },
-  }))
+  }
+  cherche = true
+  return (recherche = maj.chercher(o).then((r) => { raisonMaj = o.raison || 'a-jour'; return r }).finally(() => { cherche = false }))
 }
 ipcMain.handle('maj', () => majLanceur())
+ipcMain.handle('maj-chercher', async () => await majLanceur(true, true) === 'ferme' ? 'ferme' : raisonMaj)
+setInterval(() => { if (win && !busy && BrowserWindow.getAllWindows().length === 1) majLanceur(true).catch(() => {}) }, 20 * 60 * 1000)
 
 ipcMain.handle('login', async () => {
   if (await majLanceur() === 'ferme') return null
@@ -170,28 +175,6 @@ function copyUserMods(mcDir) {
   }
   return n
 }
-ipcMain.handle('mods-list', () => listUserMods())
-ipcMain.handle('mods-add', async () => {
-  const r = await dialog.showOpenDialog(win, {
-    title: 'Ajouter des mods (client uniquement)', properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Mods Minecraft (.jar)', extensions: ['jar'] }],
-  })
-  if (r.canceled) return listUserMods()
-  fs.mkdirSync(userModsDir, { recursive: true })
-  for (const f of r.filePaths) {
-    if (!f.toLowerCase().endsWith('.jar')) continue
-    fs.copyFileSync(f, path.join(userModsDir, path.basename(f)))
-  }
-  return listUserMods()
-})
-ipcMain.handle('mods-remove', async (_e, name) => {
-  const f = path.join(userModsDir, path.basename(String(name)))
-  try { fs.rmSync(f, { force: true }) } catch {}
-  // jeu ouvert : on ne touche pas à ses fichiers, la prochaine mise à jour retirera la copie
-  if (!busy && !(await jeu.ouvert(root))) { try { fs.rmSync(path.join(mcDirOf(), 'mods', path.basename(f)), { force: true }) } catch {} }
-  return listUserMods()
-})
-ipcMain.handle('mods-folder', () => { fs.mkdirSync(userModsDir, { recursive: true }); return shell.openPath(userModsDir) })
 function mcDirOf() { return path.join(root, 'minecraft') }
 ipcMain.handle('open-folder', () => shell.openPath(path.join(root, 'minecraft')))
 ipcMain.on('win', (_e, a) => { if (!win) return; a === 'min' ? win.minimize() : a === 'close' ? win.close() : 0 })

@@ -29,3 +29,6 @@ button,input{-webkit-app-region:no-drag}
 .sans{animation:souffle 1.6s ease-in-out infinite}
 @keyframes souffle{50%{opacity:.55}}
 @media (prefers-reduced-motion: reduce){.sans{animation:none}}
+
+.tourne { animation: tourne 1s linear infinite }
+@keyframes tourne { to { transform: rotate(360deg) } }

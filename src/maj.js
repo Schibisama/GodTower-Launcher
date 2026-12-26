@@ -1,5 +1,5 @@
 'use strict'
-// Le lanceur se met à jour lui-même, à l'ouverture. Règles :
+// Le lanceur se met à jour lui-même : à l'ouverture, puis toutes les 20 min tant qu'il reste ouvert, et quand on le demande dans les réglages. Règles :
 //  - dépôt fixé ici, https, empreinte SHA-512 vérifiée avant d'installer, jamais de version plus ancienne ;
 //  - jamais bloquant : sans réponse en 6 s, ou téléchargement arrêté 20 s, le lanceur continue comme si de rien n'était ;
 //  - pas de boucle : une version qui ne s'est pas installée n'est retentée que le lendemain ;
@@ -12,6 +12,7 @@ const { downloadTo, hashFile } = require('./util')
 
 const DEPOT = { provider: 'github', owner: 'Schibisama', repo: 'GodTower-Launcher' }
 const RECHERCHE = 6000, SILENCE = 20000, UN_JOUR = 24 * 3600 * 1000
+const muets = new WeakSet()
 const VERSION = /^\d+\.\d+\.\d+$/
 
 // a > b, versions « 1.2.3 »
@@ -28,7 +29,8 @@ function lire(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')) || {} } c
 
 /**
  * Cherche puis installe une version plus récente. Rend « rien » (le lanceur continue) ou « ferme » (il se ferme pour s'installer).
- * o : { updater, jeton, version, plateforme, arm, root, telechargements, emit, log, occupe(), prevenir(version, fichier) }
+ * o : { updater, jeton, version, plateforme, arm, root, telechargements, emit, log,  occupe(), prevenir(version, fichier), force }
+ * force : demandé par le joueur (attente plus longue, une version déjà essayée est retentée). Écrit o.raison : « a-jour », « occupe », « essayee », « echec » ou « mac ».
  */
 async function chercher(o) {
   const note = path.join(o.root, 'maj-lanceur.json')
@@ -38,17 +40,17 @@ async function chercher(o) {
     if (vu.version && !(VERSION.test(vu.version) && plusRecente(vu.version, o.version))) {
       o.log('lanceur à jour : ' + o.version); fs.rmSync(note, { force: true })
     }
-    if (await o.occupe()) return 'rien'
+    if (await o.occupe()) { o.raison = 'occupe'; return 'rien' }
     const u = o.updater
     u.autoDownload = false; u.autoInstallOnAppQuit = false; u.allowDowngrade = false; u.allowPrerelease = false; u.disableWebInstaller = true
     u.logger = { info: () => {}, debug: () => {}, warn: (m) => o.log('mise à jour du lanceur : ' + m), error: () => {} }
-    u.on('error', () => {})                                     // chaque erreur revient aussi par les promesses
+    if (!muets.has(u)) { muets.add(u); u.on('error', () => {}) }                                     // chaque erreur revient aussi par les promesses
     u.setFeedURL(DEPOT)
-    const r = await delai(u.checkForUpdates(), RECHERCHE, 'pas de réponse')
+    const r = await delai(u.checkForUpdates(), o.force ? 15000 : RECHERCHE, 'pas de réponse')
     const info = r && r.updateInfo, v = info && String(info.version)
-    if (!v || !VERSION.test(v) || !plusRecente(v, o.version)) return 'rien'
-    if (vu.version === v && Date.now() - vu.quand < UN_JOUR) { o.log('version ' + v + ' déjà essayée aujourd\'hui : pas de nouvel essai'); return 'rien' }
-    if (await o.occupe()) return 'rien'
+    if (!v || !VERSION.test(v) || !plusRecente(v, o.version)) { o.raison = 'a-jour'; return 'rien' }
+    if (!o.force && vu.version === v && Date.now() - vu.quand < UN_JOUR) { o.log('version ' + v + ' déjà essayée aujourd\'hui : pas de nouvel essai'); o.raison = 'essayee'; return 'rien' }
+    if (await o.occupe()) { o.raison = 'occupe'; return 'rien' }
     o.log('lanceur ' + o.version + ' : version ' + v + ' trouvée')
     montre = true
     o.emit({ phase: 'lanceur', part: 0 })
@@ -66,7 +68,7 @@ async function chercher(o) {
       }
       noter()
       if (await o.prevenir(v, dest)) return 'ferme'
-      o.emit({ phase: 'lanceur-fin' }); return 'rien'
+      o.emit({ phase: 'lanceur-fin' }); o.raison = 'mac'; return 'rien'
     }
     // téléchargement surveillé : 20 s sans un octet = abandon
     let chien, casser
@@ -76,7 +78,7 @@ async function chercher(o) {
     const suivre = (p) => { veille(); o.emit({ phase: 'lanceur', part: p.percent / 100 }) }
     u.on('download-progress', suivre); veille()
     try { const t = u.downloadUpdate(o.jeton); t.catch(() => {}); await Promise.race([t, muet]) } finally { clearTimeout(chien); u.removeListener('download-progress', suivre) }
-    if (await o.occupe()) { o.emit({ phase: 'lanceur-fin' }); return 'rien' }
+    if (await o.occupe()) { o.emit({ phase: 'lanceur-fin' }); o.raison = 'occupe'; return 'rien' }
     o.emit({ phase: 'lanceur', part: 1 })
     noter()
     o.log('installation de la version ' + v)
@@ -87,7 +89,7 @@ async function chercher(o) {
   } catch (e) {
     o.log('mise à jour du lanceur impossible (' + String(e && e.message || e).split('\n')[0].slice(0, 300) + ') : on continue')
     if (montre) o.emit({ phase: 'lanceur-fin' })
-    return 'rien'
+    o.raison = 'echec'; return 'rien'
   }
 }
 module.exports = { chercher, plusRecente, DEPOT }
