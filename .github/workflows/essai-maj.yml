@@ -61,11 +61,11 @@ jobs:
           $r = "$env:APPDATA\GodTower"
           Get-Content "$r\mods-perso\essai.jar","$r\minecraft\saves\essai.txt" -ErrorAction Stop
           if (-not (Test-Path "$r\launcher.json")) { throw "réglages perdus" }
-          $u = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'GodTower*')
-          $u | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" }; if ($u.Count -ne 1) { throw "$($u.Count) installations" }
+          $u = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'GodTower*' -or $_.DisplayName -like 'Nemrath*' })
+          $u | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" }; if ($u.Count -ne 1) { throw "$($u.Count) installations" }; if ($u[0].DisplayName -notlike 'Nemrath*') { throw "ancien nom" }
           $w = New-Object -ComObject WScript.Shell
           foreach ($d in [Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs')) {
-            $l = "$d\GodTower.lnk"; if (-not (Test-Path $l)) { throw "raccourci absent : $l" }
+            if (Test-Path "$d\GodTower.lnk") { throw "ancien raccourci encore là" }; $l = "$d\Nemrath.lnk"; if (-not (Test-Path $l)) { throw "raccourci absent : $l" }
             $s = $w.CreateShortcut($l); "$l -> $($s.TargetPath) icone $($s.IconLocation)"; if ($s.TargetPath -ne $env:EXE) { throw "mauvais raccourci" }
           }
           if (Test-Path "$r\maj-lanceur.json") { throw "note non effacée" }

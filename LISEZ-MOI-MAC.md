@@ -1,4 +1,4 @@
-# GodTower – version Mac
+# Nemrath – version Mac (l’application s’appelle encore GodTower)
 
 ## Publier une nouvelle version (Windows et Mac ensemble)
 Augmenter `version` dans `package.json` puis pousser sur `main` : l'action **Publier le lanceur** construit, vérifie et publie tout, puis essaie la mise à jour.

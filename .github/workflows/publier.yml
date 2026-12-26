@@ -64,7 +64,7 @@ jobs:
       - name: Publier (brouillon, puis public quand tout est envoyé)
         run: |
           gh release delete "v$V" --yes 2>/dev/null || true
-          gh release create "v$V" f/* --draft --target "$GITHUB_SHA" --title "GodTower $V" --notes "Lanceur GodTower $V. Windows : GodTower-Setup.exe. Mac : GodTower-arm64.dmg (puce Apple) ou GodTower-x64.dmg (Intel)."
+          gh release create "v$V" f/* --draft --target "$GITHUB_SHA" --title "Nemrath $V" --notes "Lanceur Nemrath $V. Windows : GodTower-Setup.exe. Mac : GodTower-arm64.dmg (puce Apple) ou GodTower-x64.dmg (Intel)."
           gh release edit "v$V" --draft=false --latest
       - name: Vérifier le lien public
         run: |

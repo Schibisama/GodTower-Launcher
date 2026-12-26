@@ -1,7 +1,7 @@
 {
   "name": "godtower-launcher",
-  "version": "1.2.4",
-  "description": "Launcher de La Tour des Dieux déchus (GodTower)",
+  "version": "1.3.0",
+  "description": "Launcher de La Tour des Dieux déchus (Nemrath)",
   "main": "src/main.js",
   "author": "Schibi",
   "license": "MIT",
@@ -38,7 +38,7 @@
       "icon": "build/logo.png",
       "identity": null,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "GodTower utilise le micro pour le chat vocal en jeu."
+        "NSMicrophoneUsageDescription": "Nemrath utilise le micro pour le chat vocal en jeu."
       },
       "target": [
         {
@@ -59,7 +59,7 @@
       "artifactName": "GodTower-${arch}.${ext}"
     },
     "dmg": {
-      "title": "GodTower"
+      "title": "Nemrath"
     },
     "win": {
       "icon": "build/icon.ico",
@@ -75,6 +75,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Nemrath",
+      "uninstallDisplayName": "Nemrath ${version}",
       "artifactName": "GodTower-Setup.${ext}"
     },
     "publish": {

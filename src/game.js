@@ -229,9 +229,9 @@ async function start({ mcDir, javaPath, versionId, session, ramMb, server, signa
     gameProfile: { name: session.name, id: session.uuid },
     accessToken: session.mcToken,
     userType: 'msa',
-    launcherName: 'GodTower',
-    launcherBrand: 'GodTower',
-    gameName: 'GodTower', gameIcon: icone, // Dock du Mac (-Xdock:name et -Xdock:icon)
+    launcherName: 'Nemrath',
+    launcherBrand: 'Nemrath',
+    gameName: 'Nemrath', gameIcon: icone, // Dock du Mac (-Xdock:name et -Xdock:icon)
     minMemory: Math.min(2048, ramMb),
     maxMemory: ramMb,
     extraJVMArgs: ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-XX:+UnlockExperimentalVMOptions', '-XX:+DisableExplicitGC', '-Dgodtower.signal=' + signal],
