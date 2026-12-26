@@ -75,9 +75,13 @@ jobs:
     steps:
       - name: Le Mac télécharge et ouvre le nouveau fichier
         run: |
-          curl -fsSL "$DEPOT/v$A/GodTower-arm64.dmg" -o v.dmg; hdiutil attach -nobrowse -mountpoint /tmp/v v.dmg; cp -R /tmp/v/GodTower.app /Applications/; hdiutil detach /tmp/v
-          codesign -dv /Applications/GodTower.app 2>&1 | grep -E 'Signature|Authority|TeamIdentifier' || true
-          open -a /Applications/GodTower.app; L="$HOME/Library/Application Support/GodTower/launcher.log"
-          for i in $(seq 60); do sleep 3; [ -f "$HOME/Downloads/GodTower-$N.dmg" ] && hdiutil info | grep -q "GodTower-$N.dmg" && break; done
-          cat "$L"; ls -l ~/Downloads; hdiutil info | grep GodTower
-          pgrep -x GodTower
+          L="$HOME/Library/Application Support/GodTower/launcher.log"; V=$A
+          # jusqu'à la 1.3.0 l'application s'appelait GodTower (aucun joueur sur Mac) : rien à mettre à jour, on essaie seulement la nouvelle
+          curl -fsSL "$DEPOT/v$A/Nemrath-arm64.dmg" -o v.dmg || { V=$N; curl -fsSL "$DEPOT/v$N/Nemrath-arm64.dmg" -o v.dmg; }
+          hdiutil attach -nobrowse -mountpoint /tmp/v v.dmg; cp -R /tmp/v/Nemrath.app /Applications/; hdiutil detach /tmp/v
+          codesign -dv /Applications/Nemrath.app 2>&1 | grep -E 'Signature|Authority|TeamIdentifier' || true
+          open -a /Applications/Nemrath.app
+          if [ "$V" = "$N" ]; then sleep 25; cat "$L" || true; pgrep -x Nemrath; exit; fi
+          for i in $(seq 60); do sleep 3; [ -f "$HOME/Downloads/Nemrath-$N.dmg" ] && hdiutil info | grep -q "Nemrath-$N.dmg" && break; done
+          cat "$L"; ls -l ~/Downloads; hdiutil info | grep Nemrath
+          pgrep -x Nemrath

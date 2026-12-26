@@ -54,10 +54,10 @@ async function chercher(o) {
     o.emit({ phase: 'lanceur', part: 0 })
     const noter = () => { fs.mkdirSync(o.root, { recursive: true }); fs.writeFileSync(note, JSON.stringify({ version: v, quand: Date.now() })) }
     if (o.plateforme === 'darwin') {
-      const nom = 'GodTower-' + (o.arm ? 'arm64' : 'x64') + '.dmg'
+      const nom = 'Nemrath-' + (o.arm ? 'arm64' : 'x64') + '.dmg'
       const f = (info.files || []).find((x) => x.url === nom)
       if (!f || !f.sha512) throw new Error('fichier Mac absent de la version ' + v)
-      const dest = path.join(o.telechargements, 'GodTower-' + v + '.dmg')
+      const dest = path.join(o.telechargements, 'Nemrath-' + v + '.dmg')
       const bon = fs.existsSync(dest) && await hashFile(dest, 'sha512', 'base64') === f.sha512
       if (!bon) {
         let fait = 0

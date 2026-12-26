@@ -60,11 +60,12 @@ jobs:
               echo "ok $u"
             done
           done
-          for x in GodTower-Setup.exe GodTower-arm64.dmg GodTower-x64.dmg; do test -s $x; done
+          for x in Nemrath-Setup.exe Nemrath-arm64.dmg Nemrath-x64.dmg; do test -s $x; done
+          cp Nemrath-Setup.exe GodTower-Setup.exe   # ancien lien de telechargement deja donne aux joueurs : meme fichier
       - name: Publier (brouillon, puis public quand tout est envoyé)
         run: |
           gh release delete "v$V" --yes 2>/dev/null || true
-          gh release create "v$V" f/* --draft --target "$GITHUB_SHA" --title "Nemrath $V" --notes "Lanceur Nemrath $V. Windows : GodTower-Setup.exe. Mac : GodTower-arm64.dmg (puce Apple) ou GodTower-x64.dmg (Intel)."
+          gh release create "v$V" f/* --draft --target "$GITHUB_SHA" --title "Nemrath $V" --notes "Lanceur Nemrath $V. Windows : Nemrath-Setup.exe. Mac : Nemrath-arm64.dmg (puce Apple) ou Nemrath-x64.dmg (Intel). GodTower-Setup.exe : meme fichier, garde pour les anciens liens."
           gh release edit "v$V" --draft=false --latest
       - name: Vérifier le lien public
         run: |
@@ -72,7 +73,7 @@ jobs:
             curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.yml" -o pub.yml && cmp pub.yml f/latest.yml && break; sleep 10
           done
           cmp pub.yml f/latest.yml
-          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/GodTower-Setup.exe" -o s.exe && cmp s.exe f/GodTower-Setup.exe
+          for n in Nemrath GodTower; do curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$n-Setup.exe" -o s.exe && cmp s.exe f/Nemrath-Setup.exe || exit 1; done
   essai:
     needs: [version, publication]
     if: needs.version.outputs.ancienne != ''

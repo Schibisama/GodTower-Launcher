@@ -129,7 +129,7 @@ function majLanceur() {
       if (x) throw new Error(x)
       if (!win) return false
       const r = await dialog.showMessageBox(win, { type: 'info', noLink: true, buttons: ['Fermer le lanceur', 'Plus tard'], defaultId: 0, cancelId: 1,
-        message: 'Une nouvelle version du lanceur est prête', detail: 'Ferme le lanceur. Dans la fenêtre qui vient de s’ouvrir, fais glisser GodTower sur Applications et choisis « Remplacer ». Puis rouvre GodTower.' })
+        message: 'Une nouvelle version du lanceur est prête', detail: 'Ferme le lanceur. Dans la fenêtre qui vient de s’ouvrir, fais glisser Nemrath sur Applications et choisis « Remplacer ». Puis rouvre Nemrath.' })
       if (r.response !== 0) return false
       app.quit(); return true
     },

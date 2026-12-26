@@ -1,4 +1,4 @@
-name: Build GodTower (Mac)
+name: Build Nemrath (Mac)
 on:
   workflow_dispatch:
   workflow_call:
@@ -17,12 +17,12 @@ jobs:
       - name: npm install
         run: |
           npm ci --no-audit --no-fund > npm.log 2>&1 || { echo "::error::$(grep 'npm error' npm.log | head -8 | tr '\n' ' ')"; exit 1; }
-      - run: npx electron-builder --mac zip dmg --arm64 --x64 --publish never
+      - run: npx electron-builder --mac zip dmg --arm64 --x64 -c.productName=Nemrath --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: GodTower-Mac
+          name: Nemrath-Mac
           path: |
             dist/*.dmg
             dist/*.zip
