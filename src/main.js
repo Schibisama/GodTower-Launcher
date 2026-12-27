@@ -221,6 +221,27 @@ function attendreFin() {
   }, 3000)
 }
 
+// Pendant la partie le lanceur n'a plus de fenêtre : il attend, et se rouvre quand le jeu est fermé (Schibi 27/12).
+// Le jeu ne dépend toujours pas de lui : s'il est arrêté de force, la partie continue.
+let veille = null
+function veiller() {
+  if (veille) return
+  busy = false
+  let n = 0
+  veille = setInterval(async () => {
+    try {
+      // toutes les 2 s : le processus existe-t-il encore ? ; toutes les 30 s, vérification complète (un numéro peut resservir à un autre programme)
+      if (++n % 15 ? jeu.vivant(root) : await jeu.ouvert(root)) return
+      clearInterval(veille); veille = null
+      logLine('Le jeu est fermé : le lanceur se rouvre')
+      if (process.platform === 'darwin' && app.dock) app.dock.show().catch(() => {})
+      if (!win) createWindow(); else { win.show(); win.focus() }
+    } catch (e) { logLine('veille : ' + e) }
+  }, 2000)
+  if (win && !win.isDestroyed()) win.destroy()
+  if (process.platform === 'darwin' && app.dock) app.dock.hide()
+}
+
 ipcMain.handle('play', async () => {
   if (await majLanceur() === 'ferme') return false // le joueur a été plus rapide que la recherche : on finit d'abord
   if (busy) return false
@@ -274,7 +295,7 @@ ipcMain.handle('play', async () => {
       return false
     }
     emit({ phase: 'running', text: 'Le jeu est lancé. Bon jeu !' })
-    setTimeout(() => app.quit(), 1600) // le temps que la musique s'éteigne ; le jeu continue sans le lanceur
+    setTimeout(veiller, 1600) // le temps que la musique s'éteigne ; le jeu continue sans la fenêtre du lanceur, qui revient à sa fermeture
     return true
   } catch (e) {
     busy = false
@@ -292,7 +313,8 @@ ipcMain.handle('play', async () => {
 if (process.platform === 'win32') app.setAppUserModelId('fr.godtower.launcher')
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } else if (app.isReady()) createWindow() }) // en veille : la fenêtre revient (« Le jeu est déjà ouvert »)
   app.whenReady().then(createWindow)
 }
-app.on('window-all-closed', () => app.quit())
+app.on('window-all-closed', () => { if (!veille) app.quit() })
+app.on('activate', () => { if (!win && app.isReady()) createWindow() }) // Mac : clic sur l'icône pendant la veille

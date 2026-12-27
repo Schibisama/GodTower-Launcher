@@ -1,6 +1,6 @@
 {
   "name": "godtower-launcher",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Launcher de La Tour des Dieux déchus (Nemrath)",
   "main": "src/main.js",
   "author": "Schibi",

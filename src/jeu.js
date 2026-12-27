@@ -27,6 +27,13 @@ async function ouvert(root) {
   return n == null || /java/i.test(n)
 }
 
+// Rapide (sans lancer de programme) : le processus noté existe-t-il encore ?
+function vivant(root) {
+  const j = suivi(root)
+  if (!j) return false
+  try { process.kill(j.pid, 0); return true } catch (e) { return e.code === 'EPERM' }
+}
+
 function preparer(root) {
   const p = f(root)
   fs.mkdirSync(root, { recursive: true })
@@ -59,4 +66,4 @@ function pret(root) {
   return vuSon > 0 && Date.now() - vuSon > 20000
 }
 function remettre() { vuSon = 0 }
-module.exports = { ouvert, preparer, noter, oublier, rapport, plantage, pret, remettre, signal }
+module.exports = { ouvert, vivant, preparer, noter, oublier, rapport, plantage, pret, remettre, signal }
