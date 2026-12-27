@@ -262,11 +262,14 @@ ipcMain.handle('play', async () => {
     // le manifeste vient du réseau : versions et adresse vérifiées avant de servir dans des chemins, des URL et la ligne de commande
     if (!/^\d+\.\d+(\.\d+)?$/.test(String(m.minecraft)) || !/^\d+(\.\d+){1,3}(-beta)?$/.test(String(m.neoforge))) throw new Error('Manifeste invalide (versions)')
     if (m.server != null && m.server !== '' && !ADRESSE.test(String(m.server))) throw new Error('Manifeste invalide (serveur)')
-    const nPerso = copyUserMods(mcDir)
-    if (nPerso) logLine('mods perso copiés: ' + nPerso)
+    // Anti-triche (Schibi 27/12) : le jeu ne part qu'avec les fichiers du manifeste ; les mods de « mods-perso » ne sont plus copiés (ils restent dans leur dossier).
+    if (listUserMods().length) logLine('mods perso laissés de côté : ' + listUserMods().length)
     const g = await game.ensureGame({
       root, mcVersion: m.minecraft, neoVersion: m.neoforge, javaUrl: game.javaUrlFor(config), emit,
     })
+    // l'installation du jeu a pu durer : les fichiers sont revérifiés juste avant le lancement (rien d'ajouté ni de modifié entre-temps)
+    emit({ phase: 'manifest', text: 'Vérification des fichiers…' })
+    await syncFiles(config.manifestUrl, mcDir, () => {})
     etape = 'jeu'
     emit({ phase: 'launch', text: 'Lancement du jeu…' })
     s = load() // la mise à jour a pu durer : réglages du moment

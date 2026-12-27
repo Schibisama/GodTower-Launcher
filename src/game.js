@@ -234,7 +234,7 @@ async function start({ mcDir, javaPath, versionId, session, ramMb, server, signa
     gameName: 'Nemrath', gameIcon: icone, // Dock du Mac (-Xdock:name et -Xdock:icon)
     minMemory: Math.min(2048, ramMb),
     maxMemory: ramMb,
-    extraJVMArgs: ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-XX:+UnlockExperimentalVMOptions', '-XX:+DisableExplicitGC', '-Dgodtower.signal=' + signal],
+    extraJVMArgs: ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', '-XX:+UnlockExperimentalVMOptions', '-XX:+DisableExplicitGC', '-Dgodtower.signal=' + signal, '-Dgodtower.lanceur=' + require('../package.json').version],
     // Le jeu vit sans le lanceur : processus détaché, sortie dans un fichier (avec des tuyaux il la perdrait à la fermeture du lanceur)
     extraExecOption: { detached: true, stdio: ['ignore', sortie, sortie] },
     ...(server ? { server: { ip: server.split(':')[0], port: server.includes(':') ? Number(server.split(':')[1]) : 25565 } } : {}),
